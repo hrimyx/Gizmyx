@@ -8,14 +8,15 @@
     />
     <!-- 应用元信息：名称、版本、作者只维护这一个来源，其他位置动态读取 -->
     <meta name="name" content="图片压缩" />
-    <meta name="version" content="3.8.1" />
+    <meta name="version" content="3.8.3" />
     <meta name="author" content="Hrimyx" />
     <title></title>
     <script>
       document.title = document.querySelector('meta[name="name"]').content;
     </script>
-    <!-- 唯一外部依赖：JSZip，仅用于“全部下载”打包；浏览器无原生 zip 能力 -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- 唯一外部依赖 JSZip 不在此同步加载：仅“全部下载”打包时才
+         按需动态加载（见 loadJSZip），避免 CDN 慢 / 失败阻塞页面
+         可交互、点上传无反应；浏览器无原生 zip 能力 -->
     <style>
       /* 工具开发基础规范 §10-§12 冷蓝色彩体系：业务样式只用以下 Token */
       :root {
@@ -271,13 +272,20 @@
         font-size: 13px;
         color: var(--text-secondary);
       }
-      #file-input {
-        position: absolute;
-        inset: 0;
+      .upload-zone:focus-visible {
+        outline: 2px solid var(--brand-primary);
+        outline-offset: 2px;
+      }
+      /* 每次点击新建的文件选择框：只作程序触发用，不拦截点击，
+         避免页面放久 / 从后台回来后旧 input 失效导致点击无反应 */
+      .file-input-hidden {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 1px;
+        height: 1px;
         opacity: 0;
-        cursor: pointer;
-        width: 100%;
-        height: 100%;
+        pointer-events: none;
       }
 
       .list-section {
@@ -789,13 +797,13 @@
 
       <main>
         <div class="upload-section">
-          <div class="upload-zone" id="upload-zone">
-            <input
-              type="file"
-              id="file-input"
-              multiple
-              accept="image/jpeg, image/png, image/webp, image/avif, image/jxl, image/heic, image/heif"
-            />
+          <div
+            class="upload-zone"
+            id="upload-zone"
+            tabindex="0"
+            role="button"
+            aria-label="点击或拖拽图片至此上传"
+          >
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -1058,6 +1066,24 @@
         countStaleMs: 10 * 60 * 1000,
         requestTimeoutMs: 120000,
         retryDelayMs: 3000,
+        // 切到后台被系统断开的请求：回到前台后自动重发的次数上限。
+        // 只对“请求期间切过后台”的网络中断 / 超时生效，前台普通
+        // 网络失败仍由用户手动重试，不自动重发
+        backgroundRetryLimit: 2,
+        // 回到前台后多久内收到的网络错误仍算后台中断（系统常在
+        // 恢复前台时才把已断开的连接错误抛给页面）
+        backgroundGraceMs: 10000,
+        // 文件选择框防重复打开间隔：只防连点，不长期锁定，
+        // 选完 / 取消后立即解除
+        pickerGuardMs: 500,
+        // JSZip 按需加载的两个来源（同版本 3.10.1）：第一个失败 /
+        // 超时后随机退避再试第二个，学 tinypng 的 chunk 加载重试；
+        // 只在点“全部下载”时才加载，上传路径零外部依赖
+        jszipUrls: [
+          "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
+          "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+        ],
+        jszipLoadTimeoutMs: 15000,
         // 单文件上限 25MB：用户设定，低于官方文档的 500MB 上限
         maxFileBytes: 25 * 1024 * 1024,
         // 列表上限 30 张：唯一的张数上限。单次选择不再另设上限——
@@ -1560,6 +1586,7 @@
             isProcessing || fileCount === 0;
           document.getElementById("btn-download-all").disabled =
             isProcessing || dlCount === 0;
+          syncLeaveGuard();
         },
         toast(msg) {
           const root = document.getElementById("toast-root");
@@ -1632,16 +1659,210 @@
         return new Promise((resolve) => setTimeout(resolve, ms));
       }
 
+      // 等页面回到前台再继续：切到后台时新请求不发出、被断开的
+      // 请求不重发，避免在后台反复失败。pageshow 覆盖 BFCache 恢复
+      // （此时 visibilitychange 不一定触发）。
+      function waitForVisible() {
+        if (!document.hidden) return Promise.resolve();
+        return new Promise((resolve) => {
+          const cleanup = () => {
+            document.removeEventListener("visibilitychange", done);
+            window.removeEventListener("pageshow", done);
+            window.removeEventListener("focus", done);
+          };
+          const done = () => {
+            if (document.hidden) return;
+            cleanup();
+            resolve();
+          };
+          document.addEventListener("visibilitychange", done);
+          window.addEventListener("pageshow", done);
+          window.addEventListener("focus", done);
+        });
+      }
+
+      // 前台计时器：超时只累计页面在前台的时间，后台时长不计。
+      // 否则切后台超过超时时长，回来瞬间请求就被判超时失败，
+      // 哪怕它在前台只跑了几秒。同时记录请求期间是否切过后台，
+      // 供判断网络错误是不是后台中断、要不要回前台后自动重发。
+      function createForegroundTimer(timeoutMs, onTimeout) {
+        let visibleElapsedMs = 0;
+        let visibleSince = document.hidden ? null : Date.now();
+        let wasHidden = document.hidden;
+        // 回到前台的时刻；切过后台但还没收到恢复事件时为 null
+        let lastReturnAt = null;
+        let stopped = false;
+        const accumulate = () => {
+          if (visibleSince !== null) {
+            visibleElapsedMs += Date.now() - visibleSince;
+            visibleSince = null;
+          }
+        };
+        const onHidden = () => {
+          accumulate();
+          wasHidden = true;
+        };
+        const onVisible = () => {
+          if (document.hidden || visibleSince !== null) return;
+          visibleSince = Date.now();
+          lastReturnAt = visibleSince;
+        };
+        const onVisibilityChange = () =>
+          document.hidden ? onHidden() : onVisible();
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        window.addEventListener("pagehide", onHidden);
+        window.addEventListener("pageshow", onVisible);
+        const interval = setInterval(() => {
+          const elapsedMs =
+            visibleElapsedMs +
+            (visibleSince === null ? 0 : Date.now() - visibleSince);
+          if (elapsedMs >= timeoutMs) {
+            stop();
+            onTimeout();
+          }
+        }, 250);
+        function stop() {
+          if (stopped) return;
+          stopped = true;
+          clearInterval(interval);
+          document.removeEventListener(
+            "visibilitychange",
+            onVisibilityChange,
+          );
+          window.removeEventListener("pagehide", onHidden);
+          window.removeEventListener("pageshow", onVisible);
+        }
+        return {
+          stop,
+          backgroundInterrupted() {
+            // 还在后台、或切过后台但恢复事件还没处理到页面时
+            // （系统可能先抛连接错误、后发 visibilitychange），
+            // 都算后台中断；恢复后则只认宽限期内的错误
+            return (
+              document.hidden ||
+              (wasHidden &&
+                (lastReturnAt === null ||
+                  Date.now() - lastReturnAt <= CONFIG.backgroundGraceMs))
+            );
+          },
+        };
+      }
+
+      // 处理中离开提醒（学 tinypng：仅 processing 阶段挂
+      // beforeunload，结束即摘除）。常驻挂着会影响 BFCache，
+      // 所以只在有压缩任务 / 下载进行中时才注册。
+      let leaveGuardRegistered = false;
+      function onBeforeUnload(e) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+      function syncLeaveGuard() {
+        const busy =
+          Store.state.activeTasks > 0 ||
+          document.querySelector('.btn-dl[data-busy="1"]') !== null ||
+          document.getElementById("btn-download-all")?.dataset.busy ===
+            "1";
+        if (busy && !leaveGuardRegistered) {
+          window.addEventListener("beforeunload", onBeforeUnload);
+          leaveGuardRegistered = true;
+        } else if (!busy && leaveGuardRegistered) {
+          window.removeEventListener("beforeunload", onBeforeUnload);
+          leaveGuardRegistered = false;
+        }
+      }
+
+      // JSZip 按需加载：首次点“全部下载”时才动态插入 script，
+      // 两个 CDN 来源依次尝试、中间随机退避（学 tinypng 的 chunk
+      // 加载重试）；单例 Promise 防重复加载，失败后清掉缓存，
+      // 下次点击可重新加载。加载成功后全局 JSZip 常驻复用。
+      let jszipLoadPromise = null;
+      function loadJSZip() {
+        if (typeof JSZip !== "undefined") return Promise.resolve(JSZip);
+        if (jszipLoadPromise) return jszipLoadPromise;
+        const attempt = (url) =>
+          new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = url;
+            script.async = true;
+            const cleanup = () => {
+              clearTimeout(timer);
+              script.onload = null;
+              script.onerror = null;
+              script.remove();
+            };
+            const timer = setTimeout(() => {
+              cleanup();
+              reject(new Error("JSZip 加载超时"));
+            }, CONFIG.jszipLoadTimeoutMs);
+            script.onload = () => {
+              const ok = typeof JSZip !== "undefined";
+              cleanup();
+              if (ok) resolve(JSZip);
+              else reject(new Error("JSZip 加载失败"));
+            };
+            script.onerror = () => {
+              cleanup();
+              reject(new Error("JSZip 加载失败"));
+            };
+            document.head.appendChild(script);
+          });
+        jszipLoadPromise = (async () => {
+          let lastError = null;
+          for (const url of CONFIG.jszipUrls) {
+            try {
+              return await attempt(url);
+            } catch (e) {
+              lastError = e;
+              await sleep(500 + Math.floor(Math.random() * 500));
+            }
+          }
+          throw lastError || new Error("JSZip 加载失败");
+        })();
+        jszipLoadPromise.catch(() => {
+          jszipLoadPromise = null;
+        });
+        return jszipLoadPromise;
+      }
+
       const TinifyService = {
-        // 第 1 步：POST shrink 上传原图，201 返回 JSON；XHR 只为保留上传进度
-        shrink(file, id, attempt) {
+        // 第 1 步：POST shrink 上传原图，201 返回 JSON；XHR 只为保留上传进度。
+        // 切到后台时系统可能断开连接：这类中断不直接判失败，等回到
+        // 前台自动重发（上限见 CONFIG.backgroundRetryLimit），排队中的
+        // 任务也等回前台才发出。超时只累计前台时间（见
+        // createForegroundTimer），后台时长不把请求判超时。
+        // 注意：若原请求已在服务端处理完、只是响应在后台丢失，重发
+        // 可能多计 1 次；不重发就拿不到结果，手动点“重新压缩”同样
+        // 可能多计，故优先自动恢复结果。前台普通网络失败不自动重发。
+        async shrink(file, id, attempt, backgroundAttempt = 0) {
+          await waitForVisible();
           return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
+            let settled = false;
+            const finish = (fn, value) => {
+              if (settled) return;
+              settled = true;
+              timer.stop();
+              fn(value);
+            };
+            const networkError = (message) => {
+              const err = new Error(message);
+              err.network = true;
+              err.backgroundInterrupted = timer.backgroundInterrupted();
+              return err;
+            };
+            const timer = createForegroundTimer(
+              CONFIG.requestTimeoutMs,
+              () => {
+                const err = networkError("请求超时，请检查网络后重试");
+                err.timedOut = true;
+                try {
+                  xhr.abort();
+                } catch (e) {}
+                finish(reject, err);
+              },
+            );
             xhr.open("POST", CONFIG.shrinkUrl);
-            xhr.timeout = CONFIG.requestTimeoutMs;
             xhr.responseType = "text";
-            xhr.ontimeout = () =>
-              reject(new Error("请求超时，请检查网络后重试"));
             xhr.upload.onprogress = (e) => {
               if (e.lengthComputable) {
                 const percent = Math.floor((e.loaded / e.total) * 100);
@@ -1669,7 +1890,7 @@
                 // 只返回压缩结果信息，不下载图片本体：体积 / 格式 / 尺寸直接取
                 // output.size / output.type / output.width / output.height，
                 // 用于展示压缩比与尺寸；下载留到点击时。
-                resolve({
+                finish(resolve, {
                   url: body.output.url,
                   size: body.output.size,
                   type: body.output.type,
@@ -1690,16 +1911,36 @@
                 xhr.status === 429 &&
                 body &&
                 /month/i.test(body.message || "");
-              reject(err);
+              finish(reject, err);
             };
-            xhr.onerror = () => reject(new Error("网络请求失败"));
+            xhr.onerror = () => finish(reject, networkError("网络请求失败"));
+            // 浏览器 / 系统直接中止连接时走 onabort（我们自己的超时
+            // abort 已先 settled，不会重复处理）
+            xhr.onabort = () => finish(reject, networkError("网络请求失败"));
             xhr.send(file);
           }).catch(async (err) => {
+            // 后台中断：先把该行复位并说明状态，等回前台再重发，
+            // 不在后台反复尝试。429 重试次数与后台重发次数分开计
+            if (
+              err.network &&
+              err.backgroundInterrupted &&
+              backgroundAttempt < CONFIG.backgroundRetryLimit
+            ) {
+              UI.resetForRetry(id);
+              const stats = document.getElementById(`stats-text-${id}`);
+              if (stats) stats.innerText = "后台中断，返回后自动重试...";
+              await waitForVisible();
+              const statsAfter = document.getElementById(`stats-text-${id}`);
+              if (statsAfter) statsAfter.innerText = "正在重新上传...";
+              return this.shrink(file, id, attempt, backgroundAttempt + 1);
+            }
             // 429 限速（非月额度用完）：只重试一次，隔 3 秒
             if (err.retryable && !err.monthlyLimit && attempt === 0) {
               await sleep(CONFIG.retryDelayMs);
-              return this.shrink(file, id, 1);
+              return this.shrink(file, id, 1, backgroundAttempt);
             }
+            if (err.network && err.backgroundInterrupted)
+              err.message = "切到后台后请求中断，请点重新压缩";
             throw err;
           });
         },
@@ -1712,9 +1953,10 @@
         // 不影响页面；所以调用方只在缓存过期时才探测，不每次打开都发。
         async fetchCount() {
           const controller = new AbortController();
-          const timer = setTimeout(
-            () => controller.abort(),
+          // 超时只累计前台时间：切后台回来不立刻把探测判超时
+          const timer = createForegroundTimer(
             CONFIG.countFetchTimeoutMs,
+            () => controller.abort(),
           );
           try {
             const response = await fetch(CONFIG.countProbeUrl, {
@@ -1731,18 +1973,32 @@
           } catch (e) {
             return null;
           } finally {
-            clearTimeout(timer);
+            timer.stop();
           }
         },
 
         // output 接口的统一传输：无 body 时 GET 下载，有 body 时 POST 一次 JSON 变换。
         // 下载 / 缩放 / 转换 / 保留元数据四个接口分别调它，body 各自由对应的
         // build 方法单独拼，不共用、不混写。
-        async requestOutput(outputUrl, body, label, id, attempt) {
+        async requestOutput(
+          outputUrl,
+          body,
+          label,
+          id,
+          attempt,
+          backgroundAttempt = 0,
+        ) {
+          // 与 shrink 一致：后台不发新请求，超时只累计前台时间，
+          // 切后台被断开的下载 / 变换回前台后自动重发
+          await waitForVisible();
           const controller = new AbortController();
-          const timer = setTimeout(
-            () => controller.abort(),
+          let timedOut = false;
+          const timer = createForegroundTimer(
             CONFIG.requestTimeoutMs,
+            () => {
+              timedOut = true;
+              controller.abort();
+            },
           );
           try {
             UI.updateProgress(id, "compress", 100, label);
@@ -1798,21 +2054,66 @@
               height: Number.isInteger(height) && height > 0 ? height : null,
             };
           } catch (err) {
-            if (err && err.name === "AbortError")
-              throw new Error("请求超时，请检查网络后重试");
+            const backgroundInterrupted = timer.backgroundInterrupted();
+            const networkInterrupted =
+              timedOut ||
+              (err && err.name === "AbortError") ||
+              err instanceof TypeError;
+            timer.stop();
+            // 后台中断：等回前台自动重发。变换 POST 若已在服务端
+            // 处理完只是响应丢失，重发可能多计 1 次，与 shrink 同理
+            // 优先恢复结果；前台普通网络失败不自动重发
+            if (
+              networkInterrupted &&
+              backgroundInterrupted &&
+              backgroundAttempt < CONFIG.backgroundRetryLimit
+            ) {
+              UI.updateProgress(
+                id,
+                "compress",
+                100,
+                "后台中断，返回后自动重试...",
+              );
+              await waitForVisible();
+              return this.requestOutput(
+                outputUrl,
+                body,
+                label,
+                id,
+                attempt,
+                backgroundAttempt + 1,
+              );
+            }
+            if (timedOut || (err && err.name === "AbortError"))
+              throw new Error(
+                backgroundInterrupted
+                  ? "切到后台后请求中断，请重试"
+                  : "请求超时，请检查网络后重试",
+              );
             if (
               err.retryable &&
               !err.monthlyLimit &&
               attempt === 0
             ) {
               await sleep(CONFIG.retryDelayMs);
-              return this.requestOutput(outputUrl, body, label, id, 1);
+              return this.requestOutput(
+                outputUrl,
+                body,
+                label,
+                id,
+                1,
+                backgroundAttempt,
+              );
             }
             if (err instanceof TypeError)
-              throw new Error("网络请求失败");
+              throw new Error(
+                backgroundInterrupted
+                  ? "切到后台后请求中断，请重试"
+                  : "网络请求失败",
+              );
             throw err;
           } finally {
-            clearTimeout(timer);
+            timer.stop();
           }
         },
 
@@ -2032,6 +2333,7 @@
           if (!btn || btn.dataset.busy === "1") return;
           btn.dataset.busy = "1";
           btn.disabled = true;
+          syncLeaveGuard();
           try {
             const { blob, name } = await this.fetchCompressed(pending, id);
             const url = URL.createObjectURL(blob);
@@ -2050,6 +2352,7 @@
           } finally {
             btn.dataset.busy = "";
             btn.disabled = false;
+            syncLeaveGuard();
           }
         },
       };
@@ -2279,7 +2582,6 @@
           };
 
           const zone = document.getElementById("upload-zone");
-          const fileInput = document.getElementById("file-input");
 
           zone.ondragover = (e) => {
             e.preventDefault();
@@ -2292,10 +2594,62 @@
             this.handleFiles(e.dataTransfer.files);
           };
 
-          fileInput.onchange = (e) => {
-            this.handleFiles(e.target.files);
-            e.target.value = "";
+          // 每次点击都新建一个 file input 再触发，不复用页面里
+          // 常驻的旧 input：页面放久 / 从后台回来（BFCache 恢复、
+          // 系统回收后重建）时，旧 input 有时点击无反应，新建的
+          // 不受影响。防重复只锁 500ms，选完 / 取消立即解除，
+          // 不会留下点不动的死状态。
+          let pendingFileInput = null;
+          let lastPickerOpenedAt = 0;
+          const openFilePicker = () => {
+            const now = Date.now();
+            if (now - lastPickerOpenedAt < CONFIG.pickerGuardMs) return;
+            lastPickerOpenedAt = now;
+            if (pendingFileInput) pendingFileInput.remove();
+            const input = document.createElement("input");
+            input.type = "file";
+            input.multiple = true;
+            input.accept = CONFIG.acceptedTypes.join(",");
+            input.className = "file-input-hidden";
+            input.setAttribute("aria-hidden", "true");
+            input.tabIndex = -1;
+            pendingFileInput = input;
+            const cleanup = () => {
+              if (pendingFileInput === input) {
+                pendingFileInput = null;
+                lastPickerOpenedAt = 0;
+              }
+              input.remove();
+            };
+            input.addEventListener("change", () => {
+              const files = Array.from(input.files || []);
+              cleanup();
+              try {
+                this.handleFiles(files);
+              } catch (e) {
+                console.error("处理所选文件失败:", e);
+                UI.toast("读取所选图片失败，请重新选择");
+              }
+            });
+            // 取消选择时清理（不支持 cancel 事件的浏览器靠下次
+            // 打开前移除旧 input 兜底）
+            input.addEventListener("cancel", cleanup);
+            document.body.appendChild(input);
+            try {
+              input.click();
+            } catch (e) {
+              cleanup();
+              console.error("打开文件选择框失败:", e);
+              UI.toast("无法打开文件选择框，请刷新页面后重试");
+            }
           };
+          zone.addEventListener("click", openFilePicker);
+          zone.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openFilePicker();
+            }
+          });
 
           document.getElementById("btn-clear-all").onclick = async () => {
             const ok = await UI.confirm(
@@ -2316,17 +2670,28 @@
           document.getElementById("btn-download-all").onclick = async () => {
             const btnDownloadAll = document.getElementById("btn-download-all");
             if (btnDownloadAll.dataset.busy === "1") return;
-            if (typeof JSZip === "undefined") {
-              UI.toast("打包组件未加载，请检查网络后逐个下载");
-              return;
-            }
             const btns = document.querySelectorAll(".btn-dl");
             if (btns.length === 0) return;
+            // 只有一张时直接单个下载，不加载打包组件
             if (btns.length === 1) return btns[0].click();
             btnDownloadAll.dataset.busy = "1";
+            syncLeaveGuard();
             try {
+              // JSZip 按需加载（双 CDN + 退避重试，见 loadJSZip）：
+              // 加载失败只影响打包，单个下载照常可用，下次点
+              // “全部下载”会重新尝试加载
+              let JSZipCtor;
+              try {
+                if (typeof JSZip === "undefined")
+                  UI.toast("正在加载打包组件...");
+                JSZipCtor = await loadJSZip();
+              } catch (e) {
+                console.error("JSZip 加载失败:", e);
+                UI.toast("打包组件未加载，请检查网络后逐个下载");
+                return;
+              }
               UI.toast(`正在打包 ${btns.length} 张图片，请耐心等待...`);
-              const zip = new JSZip();
+              const zip = new JSZipCtor();
               const folderName = `${AppMeta.name}合集_${new Date().getTime()}`;
               const imgFolder = zip.folder(folderName);
               const nameCounter = {};
@@ -2406,6 +2771,7 @@
               UI.toast("打包失败，请尝试逐个点击下载");
             } finally {
               btnDownloadAll.dataset.busy = "";
+              syncLeaveGuard();
             }
           };
         },
