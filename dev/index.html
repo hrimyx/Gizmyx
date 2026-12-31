@@ -3,85 +3,77 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Toybox</title>
-<meta name="description" content="Toybox —— 奇奇怪怪小工具导航中心">
+<title>Gizmyx</title>
+<meta name="description" content="Gizmyx —— 奇奇怪怪小工具导航中心">
 <!-- 应用元信息，全局唯一数据源 -->
-<meta name="name" content="Toybox">
-<meta name="version" content="2.0.0">
+<meta name="name" content="Gizmyx">
+<meta name="version" content="3.0.0">
 <meta name="author" content="Hrimyx">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧰</text></svg>">
 <style>
   /* =====================================================
-     Design Tokens —— 冷蓝色彩体系
-     绝对禁止硬编码，强制通过变量引用
+     Design Tokens —— 冷蓝色彩体系（《工具开发基础规范》第 11 节）
+     业务样式禁止硬编码色值，强制通过变量引用
      ===================================================== */
   :root {
-    /* 核心品牌色（静态） */
+    /* 品牌色 */
     --brand-primary: #1A6AFF;
-    --on-brand-primary: #FFFFFF;
-    --brand-light: #6B9CFF;
-    --on-brand-light: #0A0F1A;
+    --brand-light: #78A2F8;
     --brand-dark: #0D3B8C;
-    --on-brand-dark: #FFFFFF;
+    --on-brand: #FFFFFF;
 
-    /* 辅助与点缀色（静态） */
-    --accent-cyan: #00C4EB;
-    --on-accent-cyan: #0A0F1A;
-    --accent-coral: #E64A2E;
-    --on-accent-coral: #FFFFFF;
+    /* 辅助色 */
+    --accent-cyan: #18B8D8;
 
-    /* 语义反馈色 */
-    --semantic-success: #059669;
-    --semantic-success-bg: #E6FAF3;
-    --semantic-danger: #D92644;
-    --semantic-danger-bg: #FFEBEE;
-    --semantic-warning: #D97706;
-    --semantic-warning-bg: #FFF8E1;
-    --on-semantic-warning: #FFFFFF;
+    /* 语义色 */
+    --success: #0B9468;
+    --warning: #C77A08;
+    --danger: #D0445A;
 
-    /* 结构与中性色（日间） */
-    --surface-bg: #F7F9FC;
-    --surface-card: #FFFFFF;
-    --surface-overlay: #EBEEF5;
-    --border-divider: #D0D7E5;
-    --text-primary: #1A202C;
+    /* 中性色（浅色模式） */
+    --bg: #F7F9FC;
+    --surface: #FFFFFF;
+    --surface-alt: #EBEEF5;
+    --border: #D0D7E5;
+    --text: #1A202C;
     --text-secondary: #4A5568;
+
+    /* 派生映射（不引入新颜色）：品牌色作文字/图标/焦点时，
+       浅色用主色，深色按规范改用 --brand-light */
+    --brand-text: var(--brand-primary);
+    --title-from: var(--brand-primary);
+    --title-to: var(--brand-dark);
 
     /* 布局与动效基础值 */
     --radius-sm: 8px;
     --radius-md: 14px;
-    --shadow-card: 0 1px 2px color-mix(in srgb, var(--brand-dark) 6%, transparent), 
+    --shadow-card: 0 1px 2px color-mix(in srgb, var(--brand-dark) 6%, transparent),
                    0 8px 24px color-mix(in srgb, var(--brand-dark) 8%, transparent);
     --transition-fast: 150ms ease;
     --transition-base: 220ms cubic-bezier(0.2, 0.6, 0.2, 1);
-    
-    /* 字体规范 */
-    --font-display: 'Space Grotesk', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+    /* 字体规范（不引用未加载的外部字体，离线可用） */
+    --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
     --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, 'Courier New', monospace;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      /* 结构与中性色（夜间映射） */
-      --surface-bg: #0A0F1A;
-      --surface-card: #141C2B;
-      --surface-overlay: #1F2A3F;
-      --border-divider: #2C3A54;
-      --text-primary: #E2E8F0;
+      /* 中性色（深色模式） */
+      --bg: #0A0F1A;
+      --surface: #141C2B;
+      --surface-alt: #1F2A3F;
+      --border: #2C3A54;
+      --text: #E2E8F0;
       --text-secondary: #A0B0C8;
-      
-      /* 语义色夜间背景 */
-      --semantic-success-bg: #0B2F26;
-      --semantic-danger-bg: #3D0F1A;
-      --semantic-warning-bg: #3D2E00;
-      
-      /* 暗黑模式文本可读性补偿：品牌主色作为文本/链接时映射为高亮版本 */
-      --brand-primary-text: var(--brand-light);
+
+      /* 深色模式品牌文字/链接/图标映射为 --brand-light */
+      --brand-text: var(--brand-light);
+      --title-from: var(--brand-light);
+      --title-to: var(--accent-cyan);
     }
   }
-  
-  /* 日间模式明文补偿回退 */
-  :root { --brand-primary-text: var(--brand-primary); }
 
   /* =====================================================
      全局重置与排版
@@ -89,14 +81,25 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    background: var(--surface-bg);
-    color: var(--text-primary);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-body);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   /* =====================================================
@@ -114,7 +117,6 @@
     top: -140px; left: 50%;
     width: 960px; height: 240px;
     transform: translateX(-50%);
-    /* 彻底重构硬编码：使用 color-mix 生成带透明度的发光效果 */
     background: radial-gradient(closest-side, color-mix(in srgb, var(--brand-primary) 14%, transparent), transparent 70%);
     pointer-events: none;
   }
@@ -122,11 +124,12 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    position: relative;
   }
   .brand-icon {
     width: 32px; height: 32px;
     flex: none;
-    color: var(--brand-primary-text);
+    color: var(--brand-text);
   }
   .app-title {
     font-family: var(--font-display);
@@ -134,17 +137,20 @@
     font-size: clamp(32px, 6vw, 48px);
     letter-spacing: -0.03em;
     margin: 0;
-    background: linear-gradient(135deg, var(--brand-primary), var(--accent-cyan));
+    color: var(--brand-text);
+    background: linear-gradient(135deg, var(--title-from), var(--title-to));
     -webkit-background-clip: text;
     background-clip: text;
-    color: transparent;
+    -webkit-text-fill-color: transparent;
   }
   .identity-row {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 10px;
     margin-top: 12px;
+    position: relative;
   }
   .identity-item {
     display: inline-flex;
@@ -153,18 +159,18 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-secondary);
-    background: var(--surface-overlay);
-    border: 1px solid var(--border-divider);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
     padding: 4px 10px 4px 8px;
     border-radius: 999px;
   }
   .identity-icon {
     width: 12px; height: 12px;
-    color: var(--brand-primary-text);
+    color: var(--brand-text);
   }
   .identity-divider {
     width: 1px; height: 14px;
-    background: var(--border-divider);
+    background: var(--border);
   }
 
   /* =====================================================
@@ -204,17 +210,18 @@
     width: 100%;
     padding: 13px 16px 13px 44px;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border-divider);
-    background: var(--surface-card);
-    color: var(--text-primary);
-    font-size: 15px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    /* 16px 起步，避免 iOS Safari 聚焦时自动缩放页面 */
+    font-size: 16px;
     outline: none;
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
     min-height: 44px;
   }
   .search-input:focus {
-    border-color: var(--brand-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 18%, transparent);
+    border-color: var(--brand-text);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-text) 18%, transparent);
   }
   .search-input::placeholder { color: var(--text-secondary); }
 
@@ -222,29 +229,25 @@
     flex: none;
     width: 44px; height: 44px;
     display: flex; align-items: center; justify-content: center;
-    border: 1px solid var(--border-divider);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-card);
+    background: var(--surface);
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
   }
   .fav-toggle-btn svg {
     width: 20px; height: 20px;
     fill: none; stroke: currentColor;
   }
-  .fav-toggle-btn:hover {
-    border-color: var(--brand-light);
-    color: var(--brand-primary-text);
-  }
   .fav-toggle-btn:focus-visible {
-    outline: 2px solid var(--brand-primary);
+    outline: 2px solid var(--brand-text);
     outline-offset: 2px;
   }
   .fav-toggle-btn.active {
-    background: var(--semantic-warning);
-    border-color: var(--semantic-warning);
-    color: var(--on-semantic-warning);
+    background: var(--warning);
+    border-color: var(--warning);
+    color: var(--on-brand);
   }
   .fav-toggle-btn.active svg { fill: currentColor; }
 
@@ -275,16 +278,12 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: var(--surface-card);
-    border: 1px solid var(--border-divider);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
     padding: 14px;
     box-shadow: var(--shadow-card);
     transition: transform var(--transition-base), border-color var(--transition-fast);
-  }
-  .tool-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--brand-light);
   }
   .tool-card-link {
     position: absolute;
@@ -295,7 +294,7 @@
     outline: none;
   }
   .tool-card-link:focus-visible {
-    outline: 2px solid var(--brand-primary);
+    outline: 2px solid var(--brand-text);
     outline-offset: 2px;
   }
 
@@ -305,26 +304,29 @@
     z-index: 2;
     width: 26px; height: 26px;
     display: flex; align-items: center; justify-content: center;
-    border: 1px solid var(--border-divider);
+    border: 1px solid var(--border);
     border-radius: 50%;
-    background: var(--surface-card);
+    background: var(--surface);
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
+  }
+  /* 视觉尺寸不变，触控热区扩展到 44px */
+  .tool-fav-btn::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
   }
   .tool-fav-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; }
-  .tool-fav-btn:hover {
-    border-color: var(--semantic-warning);
-    color: var(--semantic-warning);
-  }
   .tool-fav-btn:focus-visible {
-    outline: 2px solid var(--brand-primary); outline-offset: 2px;
+    outline: 2px solid var(--brand-text); outline-offset: 2px;
   }
   .tool-fav-btn:active { transform: scale(0.9); }
   .tool-fav-btn.is-active {
-    color: var(--semantic-warning);
-    border-color: var(--semantic-warning);
-    background: var(--semantic-warning-bg);
+    color: var(--warning);
+    border-color: var(--warning);
+    background: var(--surface-alt);
+    background: color-mix(in srgb, var(--warning) 14%, var(--surface));
   }
   .tool-fav-btn.is-active svg { fill: currentColor; }
 
@@ -339,7 +341,8 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
-    padding-right: 26px;
+    /* 让出收藏按钮（右 8px + 宽 26px），避免名称省略号钻到按钮下 */
+    padding-right: 34px;
   }
   .tool-icon {
     flex: none;
@@ -347,13 +350,14 @@
     border-radius: var(--radius-sm);
     display: flex; align-items: center; justify-content: center;
     font-size: 17px;
-    background: color-mix(in srgb, var(--tool-accent, var(--brand-primary)) 14%, var(--surface-card));
+    background: var(--surface-alt);
+    background: color-mix(in srgb, var(--tool-accent, var(--brand-primary)) 14%, var(--surface));
   }
   .tool-name {
     font-family: var(--font-display);
     font-weight: 600;
     font-size: 14.5px;
-    color: var(--text-primary);
+    color: var(--text);
     flex: 1;
     min-width: 0;
     white-space: nowrap;
@@ -366,6 +370,7 @@
     flex: 1;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
@@ -379,7 +384,10 @@
     font-size: 11px;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
-    color: var(--tool-accent, var(--brand-primary-text));
+    /* 点缀色与正文色混合，保证小字号文本对比度（浅/深色均 ≥4.5:1） */
+    color: var(--text-secondary);
+    color: color-mix(in srgb, var(--tool-accent, var(--brand-primary)) 55%, var(--text));
+    background: var(--surface-alt);
     background: color-mix(in srgb, var(--tool-accent, var(--brand-primary)) 12%, transparent);
     padding: 3px 8px;
     border-radius: 999px;
@@ -389,9 +397,28 @@
     color: var(--text-secondary);
     transition: transform var(--transition-fast), color var(--transition-fast);
   }
-  .tool-card:hover .tool-arrow {
-    transform: translate(2px, -2px);
-    color: var(--brand-primary-text);
+  /* 悬停效果只在支持悬停的设备上启用，避免触屏点击后粘滞 */
+  @media (hover: hover) {
+    .tool-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--brand-text);
+    }
+    .tool-card:hover .tool-arrow {
+      transform: translate(2px, -2px);
+      color: var(--brand-text);
+    }
+    .fav-toggle-btn:hover {
+      border-color: var(--brand-text);
+      color: var(--brand-text);
+    }
+    .fav-toggle-btn.active:hover {
+      border-color: var(--warning);
+      color: var(--on-brand);
+    }
+    .tool-fav-btn:hover {
+      border-color: var(--warning);
+      color: var(--warning);
+    }
   }
 
   /* 缺省态 */
@@ -409,10 +436,12 @@
   .toast-container {
     position: fixed;
     left: 50%;
-    bottom: 28px;
+    bottom: calc(28px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%) translateY(20px);
+    max-width: calc(100vw - 32px);
+    text-align: center;
     background: var(--brand-dark);
-    color: var(--on-brand-dark);
+    color: var(--on-brand);
     font-size: 13px;
     padding: 10px 18px;
     border-radius: 999px;
@@ -432,11 +461,12 @@
     padding: 24px 16px 32px;
     font-size: 12.5px;
     color: var(--text-secondary);
-    border-top: 1px solid var(--border-divider);
+    border-top: 1px solid var(--border);
   }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
+    .tool-card:hover, .tool-card:hover .tool-arrow, .tool-fav-btn:active { transform: none; }
   }
   @media (max-width: 480px) {
     .site-header { padding: 22px 16px 14px; }
@@ -481,9 +511,10 @@
           <circle cx="11" cy="11" r="7"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input id="sysSearchInput" class="search-input" type="text" placeholder="搜索工具名称、描述或分类…" maxlength="60" autocomplete="off">
+        <label class="sr-only" for="sysSearchInput">搜索工具</label>
+        <input id="sysSearchInput" class="search-input" type="text" placeholder="搜索工具名称、描述或分类…" maxlength="60" autocomplete="off" inputmode="search" enterkeyhint="search">
       </div>
-      <button type="button" id="sysFavToggleBtn" class="fav-toggle-btn" aria-label="只看收藏">
+      <button type="button" id="sysFavToggleBtn" class="fav-toggle-btn" aria-label="只看收藏" aria-pressed="false">
         <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
         </svg>
@@ -502,7 +533,7 @@
 
   <div id="sysToast" class="toast-container" role="status" aria-live="polite"></div>
 
-  <!-- 重构点：彻底抛弃基于 innerHTML 拼接。使用 Template 避免任意 XSS 问题 -->
+  <!-- 使用 Template + textContent 绑定数据，避免 innerHTML 拼接 -->
   <template id="tplToolCard">
     <div class="tool-card">
       <a class="tool-card-link"></a>
@@ -530,7 +561,7 @@
 
 <script>
 /**
- * Toybox App Script
+ * Gizmyx App Script
  * 遵循《工具开发基础规范》，采用高内聚低耦合模块化重构
  */
 (function () {
@@ -539,27 +570,22 @@
   // =====================================================
   // 1. 全局防崩溃防护 (安全与健壮)
   // =====================================================
-  window.addEventListener('error', e => console.error('Toybox Error:', e.message));
-  window.addEventListener('unhandledrejection', e => console.error('Toybox Promise Error:', e.reason));
+  window.addEventListener('error', e => console.error('Gizmyx Error:', e.message));
+  window.addEventListener('unhandledrejection', e => console.error('Gizmyx Promise Error:', e.reason));
 
   // =====================================================
   // 2. 数据层设计 (单一数据源与统一数据封装)
   // =====================================================
   const TOOL_DATA = [
     { id: 'image-tinify', name: '图片压缩', desc: '轻量级图片压缩工具。', icon: '🖼️', category: '设计', accent: 'var(--accent-cyan)', url: './image-tinify.html' },
-    { id: 'har-analyzer', name: 'HAR本地分析器', desc: 'HAR本地分析器，支持导入数据进行解析', icon: '🌐', category: '开发', accent: 'var(--brand-primary)', url: './har-analyzer.html' },
-    { id: 'link-game', name: '连连看', desc: '经典连连看消除游戏，支持多种主题与难度，考验你的观察力。', icon: '🎮', category: '娱乐', accent: 'var(--accent-coral)', url: './link-game.html' },// { id: 'json-formatter', name: 'JSON 格式化', desc: '格式化、压缩、校验 JSON 数据，支持树形结构查看。', icon: '🧩', category: '开发', accent: 'var(--brand-primary)', url: 'https://example.com/tools/json-formatter' },
-    { id: 'kritika-ui', name: 'UI设置', desc: 'KritikaUI设置。', icon: '🎮', category: '娱乐', accent: 'var(--semantic-warning)', url: './kritika-ui.html' },// { id: 'pomodoro', name: '番茄钟', desc: '简洁的番茄工作法计时器，支持自定义时长与提醒音。', icon: '⏱️', category: '效率', accent: 'var(--semantic-warning)', url: 'https://example.com/tools/pomodoro' },
-    { id: 'hbcoal-training', name: '模拟培训', desc: '模拟培训积分工具', icon: '💼', category: '工具', accent: 'var(--brand-primary)', url: './hbcoal-training.html' }// { id: 'markdown-preview', name: 'Markdown 预览', desc: '实时渲染 Markdown 文本，支持导出为 HTML。', icon: '📝', category: '开发', accent: 'var(--brand-primary)', url: 'https://example.com/tools/markdown-preview' },
-    // { id: 'unit-convert', name: '单位换算', desc: '长度、重量、温度等常用单位互相换算工具。', icon: '📐', category: '实用', accent: 'var(--semantic-success)', url: 'https://example.com/tools/unit-convert' },
-    // { id: 'qr-generator', name: '二维码生成', desc: '输入文本或链接，即时生成可下载的二维码图片。', icon: '🔳', category: '实用', accent: 'var(--semantic-success)', url: 'https://example.com/tools/qr-generator' },
-    // { id: 'word-counter', name: '字数统计', desc: '统计文本字数、字符数与阅读时长，支持中英文。', icon: '🔤', category: '效率', accent: 'var(--semantic-warning)', url: 'https://example.com/tools/word-counter' },
-    // { id: 'random-picker', name: '随机抽签器', desc: '输入名单，随机抽取一项，适合抽奖或分组场景。', icon: '🎲', category: '娱乐', accent: 'var(--accent-coral)', url: 'https://example.com/tools/random-picker' },
-    // { id: 'gradient-maker', name: '渐变生成器', desc: '可视化调节渐变角度与色标，一键复制 CSS 代码。', icon: '🌈', category: '设计', accent: 'var(--accent-cyan)', url: 'https://example.com/tools/gradient-maker' }
+    { id: 'har-analyzer', name: 'HAR 本地分析器', desc: '导入 HAR 文件并在本地解析。', icon: '🌐', category: '开发', accent: 'var(--brand-primary)', url: './har-analyzer.html' },
+    { id: 'link-game', name: '连连看', desc: '经典连连看消除游戏，支持多种主题与难度，考验你的观察力。', icon: '🎮', category: '娱乐', accent: 'var(--danger)', url: './link-game.html' },
+    { id: 'kritika-ui', name: 'UI设置', desc: 'Kritika UI 设置。', icon: '⚙️', category: '娱乐', accent: 'var(--warning)', url: './kritika-ui.html' },
+    { id: 'hbcoal-training', name: '模拟培训', desc: '模拟培训积分工具。', icon: '💼', category: '工具', accent: 'var(--brand-primary)', url: './hbcoal-training.html' }
   ];
 
   const StorageManager = {
-    keys: { FAV_LIST: 'toybox.favs_v2', FAV_MODE: 'toybox.favMode_v2' },
+    keys: { FAV_LIST: 'gizmyx.favs_v2', FAV_MODE: 'gizmyx.favMode_v2' },
     
     get(key, fallback) {
       try {
@@ -571,26 +597,35 @@
     set(key, value) {
       try {
         localStorage.setItem(key, JSON.stringify(value));
-      } catch (err) { /* 静默降级 */ }
+        return true;
+      } catch (err) { return false; }
     }
   };
 
+  // 本地数据不可信：校验类型，并剔除已下线工具的残留 id
+  function loadFavoriteIds() {
+    const raw = StorageManager.get(StorageManager.keys.FAV_LIST, []);
+    if (!Array.isArray(raw)) return new Set();
+    const knownIds = new Set(TOOL_DATA.map(t => t.id));
+    return new Set(raw.filter(id => typeof id === 'string' && knownIds.has(id)));
+  }
+
   const AppState = {
     keyword: '',
-    favoritesOnly: StorageManager.get(StorageManager.keys.FAV_MODE, false),
-    favoriteIds: new Set(StorageManager.get(StorageManager.keys.FAV_LIST, [])),
-    
+    favoritesOnly: StorageManager.get(StorageManager.keys.FAV_MODE, false) === true,
+    favoriteIds: loadFavoriteIds(),
+
     toggleFav(id) {
       const isFav = this.favoriteIds.has(id);
       if (isFav) this.favoriteIds.delete(id);
       else this.favoriteIds.add(id);
-      StorageManager.set(StorageManager.keys.FAV_LIST, Array.from(this.favoriteIds));
-      return !isFav;
+      const saved = StorageManager.set(StorageManager.keys.FAV_LIST, Array.from(this.favoriteIds));
+      return { added: !isFav, saved };
     },
-    
+
     toggleFavMode() {
       this.favoritesOnly = !this.favoritesOnly;
-      StorageManager.set(StorageManager.keys.FAV_MODE, this.favoritesOnly);
+      return StorageManager.set(StorageManager.keys.FAV_MODE, this.favoritesOnly);
     }
   };
 
@@ -617,14 +652,14 @@
     },
 
     readMeta() {
-      const getMeta = (n, def) => {
+      const getMeta = (n) => {
         const el = document.querySelector(`meta[name="${n}"]`);
-        return el ? el.getAttribute('content') : def;
+        return el ? el.getAttribute('content') : '';
       };
       return {
-        name: getMeta('name', 'Toybox'),
-        version: getMeta('version', '2.0.0'),
-        author: getMeta('author', 'Unknown')
+        name: getMeta('name') || document.title,
+        version: getMeta('version'),
+        author: getMeta('author')
       };
     },
 
@@ -632,17 +667,29 @@
       const meta = this.readMeta();
       document.title = meta.name;
       document.getElementById('uiAppTitle').textContent = meta.name;
-      document.getElementById('uiVersionText').textContent = `v${meta.version}`;
+      document.getElementById('uiVersionText').textContent = meta.version ? `v${meta.version}` : '';
       document.getElementById('uiAuthorText').textContent = meta.author;
-      document.getElementById('uiFooterAuthor').textContent = `© ${new Date().getFullYear()} ${meta.author}`;
+      document.getElementById('uiFooterAuthor').textContent =
+        `© ${new Date().getFullYear()}${meta.author ? ' ' + meta.author : ''}`;
     },
 
-    renderEmptyState(isEmptyFav) {
-      this.els.grid.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-icon">${isEmptyFav ? '☆' : '🔍'}</div>
-          <div>${isEmptyFav ? '还没有收藏任何工具，点击卡片右上角的星标试试。' : '没有找到匹配的工具，换个关键词试试。'}</div>
-        </div>`;
+    // kind: 'fav-empty' 尚无收藏 / 'fav-no-match' 收藏内无匹配 / 'no-match' 搜索无匹配
+    renderEmptyState(kind) {
+      const messages = {
+        'fav-empty': ['☆', '还没有收藏任何工具，点击卡片右上角的星标试试。'],
+        'fav-no-match': ['🔍', '收藏中没有匹配的工具，换个关键词试试。'],
+        'no-match': ['🔍', '没有找到匹配的工具，换个关键词试试。']
+      };
+      const [icon, text] = messages[kind] || messages['no-match'];
+      const wrap = document.createElement('div');
+      wrap.className = 'empty-state';
+      const iconEl = document.createElement('div');
+      iconEl.className = 'empty-icon';
+      iconEl.textContent = icon;
+      const textEl = document.createElement('div');
+      textEl.textContent = text;
+      wrap.append(iconEl, textEl);
+      this.els.grid.replaceChildren(wrap);
     },
 
     // 核心安全重构：采用原生 DOM 节点操作替代 innerHTML
@@ -658,6 +705,7 @@
       link.setAttribute('aria-label', `${tool.name}：${tool.desc}`);
       
       btn.className = 'tool-fav-btn' + (isFav ? ' is-active' : '');
+      btn.dataset.toolId = tool.id;
       btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
       btn.setAttribute('aria-label', (isFav ? '取消收藏 ' : '收藏 ') + tool.name);
       btn.addEventListener('click', (e) => {
@@ -666,7 +714,9 @@
       });
 
       clone.querySelector('.tool-icon').textContent = tool.icon;
-      clone.querySelector('.tool-name').textContent = tool.name;
+      const nameEl = clone.querySelector('.tool-name');
+      nameEl.textContent = tool.name;
+      nameEl.title = tool.name;
       clone.querySelector('.tool-desc').textContent = tool.desc;
       clone.querySelector('.tool-tag').textContent = tool.category;
       
@@ -674,26 +724,33 @@
     },
 
     renderGrid(tools, state, onFavClick) {
+      this.els.meta.textContent = state.favoritesOnly
+        ? `收藏 · 共 ${tools.length} 个工具`
+        : `共 ${tools.length} 个工具`;
+
       if (!tools.length) {
-        this.els.meta.textContent = '';
-        this.renderEmptyState(state.favoritesOnly);
+        const kind = !state.favoritesOnly ? 'no-match'
+          : state.favoriteIds.size === 0 ? 'fav-empty'
+          : 'fav-no-match';
+        this.renderEmptyState(kind);
         return;
       }
-
-      this.els.meta.textContent = state.favoritesOnly 
-        ? `收藏 · 共 ${tools.length} 个工具` 
-        : `共 ${tools.length} 个工具`;
 
       const frag = document.createDocumentFragment();
       tools.forEach(tool => {
         const isFav = state.favoriteIds.has(tool.id);
         frag.appendChild(this.createCardNode(tool, isFav, onFavClick));
       });
-      
-      this.els.grid.innerHTML = '';
-      this.els.grid.appendChild(frag);
+
+      this.els.grid.replaceChildren(frag);
     },
-    
+
+    // 网格重渲染会销毁被点的收藏按钮，键盘焦点需落回对应按钮
+    restoreFavFocus(toolId) {
+      const btn = this.els.grid.querySelector(`.tool-fav-btn[data-tool-id="${toolId}"]`);
+      (btn || this.els.favToggle).focus();
+    },
+
     updateControls(state) {
       this.els.favToggle.classList.toggle('active', state.favoritesOnly);
       this.els.favToggle.setAttribute('aria-pressed', state.favoritesOnly.toString());
@@ -704,13 +761,15 @@
   // 4. 控制器层 (业务逻辑粘合)
   // =====================================================
   const AppController = {
-    // 防抖辅助函数
+    // 防抖辅助函数（可取消，避免 Esc 清空后旧定时器再触发）
     debounce(fn, delay) {
       let timer = null;
-      return (...args) => {
+      const debounced = (...args) => {
         clearTimeout(timer);
         timer = setTimeout(() => fn(...args), delay);
       };
+      debounced.cancel = () => clearTimeout(timer);
+      return debounced;
     },
 
     getFilteredTools() {
@@ -722,9 +781,12 @@
     },
 
     handleFavClick(tool) {
-      const added = AppState.toggleFav(tool.id);
-      UIManager.showToast(added ? `已收藏 ${tool.name}` : `已取消收藏 ${tool.name}`);
+      const { added, saved } = AppState.toggleFav(tool.id);
+      UIManager.showToast(!saved
+        ? '收藏状态保存失败，刷新后可能恢复'
+        : added ? `已收藏 ${tool.name}` : `已取消收藏 ${tool.name}`);
       this.refreshGrid();
+      UIManager.restoreFavFocus(tool.id);
     },
 
     refreshGrid() {
@@ -734,15 +796,25 @@
 
     bindEvents() {
       // 搜索校验与防抖
-      UIManager.els.search.addEventListener('input', this.debounce((e) => {
-        const safeVal = e.target.value.trim().slice(0, 60); // 合法性校验：截取限制
-        AppState.keyword = safeVal;
+      const onSearchInput = this.debounce((e) => {
+        AppState.keyword = e.target.value.trim().slice(0, 60);
         this.refreshGrid();
-      }, 200));
+      }, 200);
+      UIManager.els.search.addEventListener('input', onSearchInput);
+
+      // Esc 清空搜索
+      UIManager.els.search.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !UIManager.els.search.value) return;
+        onSearchInput.cancel();
+        UIManager.els.search.value = '';
+        AppState.keyword = '';
+        this.refreshGrid();
+      });
 
       // 切换收藏模式
       UIManager.els.favToggle.addEventListener('click', () => {
-        AppState.toggleFavMode();
+        const saved = AppState.toggleFavMode();
+        if (!saved) UIManager.showToast('收藏模式保存失败，刷新后可能恢复');
         UIManager.updateControls(AppState);
         this.refreshGrid();
       });
@@ -755,14 +827,18 @@
         this.bindEvents();
         this.refreshGrid();
       } catch (err) {
-        console.error('Toybox App Init Failed:', err);
+        console.error('Gizmyx App Init Failed:', err);
         UIManager.showToast('应用初始化失败');
       }
     }
   };
 
   // 启动应用
-  document.addEventListener('DOMContentLoaded', () => AppController.init());
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => AppController.init());
+  } else {
+    AppController.init();
+  }
 
 })();
 </script>
